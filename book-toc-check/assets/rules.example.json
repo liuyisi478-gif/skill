@@ -1,0 +1,82 @@
+{
+  "version": 2,
+  "work_dir": "work/toc-check",
+  "files": [
+    {
+      "id": "toc",
+      "path": "目录.pdf",
+      "role": "目录",
+      "reading_order": "column",
+      "column_split": 0.5,
+      "rules": [
+        {
+          "type": "课时",
+          "level": 1,
+          "pattern": ".*",
+          "min_size": 10,
+          "max_size": 13,
+          "region": [
+            0.05,
+            0.1,
+            0.95,
+            0.9
+          ],
+          "exclude": [
+            "^目录$"
+          ],
+          "toc_page_pattern": "^(?P<title>.*?)\\s*[.·…\\s]+(?P<page>\\d+)\\s*$",
+          "number_pattern": "第\\s*(?P<number>\\d+)\\s*篇"
+        }
+      ]
+    },
+    {
+      "id": "body",
+      "path": "正文.pdf",
+      "role": "正文",
+      "printed_page_pattern": "^\\s*(?P<page>\\d+)\\s*$",
+      "printed_region": [
+        0,
+        0.88,
+        1,
+        1
+      ],
+      "rules": [
+        {
+          "type": "课时",
+          "level": 1,
+          "pattern": ".*",
+          "min_size": 16,
+          "region": [
+            0.04,
+            0.04,
+            0.9,
+            0.3
+          ],
+          "number_pattern": "第\\s*(?P<number>\\d+)\\s*篇"
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "目录-正文",
+      "left": "toc",
+      "right": "body",
+      "checks": [
+        "text",
+        "number",
+        "page",
+        "missing",
+        "extra",
+        "duplicate",
+        "order",
+        "parent",
+        "type"
+      ],
+      "left_page": "toc_page",
+      "right_page": "printed_page",
+      "min_similarity": 0.62,
+      "ambiguity_margin": 0.04
+    }
+  ]
+}

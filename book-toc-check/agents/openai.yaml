@@ -1,0 +1,4 @@
+interface:
+  display_name: "教辅图书目录核对"
+  short_description: "核对文件间差异及专题显示、栏目标签的一致性，只在聊天中报告问题"
+  default_prompt: "使用 $book-toc-check 核对这些 PDF，同时检查专题显示规律和栏目标签，只在聊天中列出确认问题、编排疑问、建议及文件名和页码。"
