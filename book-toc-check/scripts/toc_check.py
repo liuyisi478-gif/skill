@@ -10,6 +10,11 @@ import re
 import sys
 import unicodedata
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from toc_layout import assemble_lines, parts as layout_parts
+from toc_coverage import completion_checklist, STRUCTURE
+
 UNKNOWN, NA = "未知", "不适用"
 FORMAT = 2
 CHECKS = {"text", "number", "page", "missing", "extra", "duplicate", "order", "parent", "type", "label"}
@@ -84,6 +89,13 @@ def config(path):
         for key in ("left_page", "right_page"):
             if key in r and r[key] not in {"toc_page", "printed_page", "body_page"}:
                 raise ValueError("页码字段无效")
+    for request in c.get("requirements", []):
+        if (("file" in request) == ("relation" in request) or not isinstance(request.get("types"), list)
+                or not request["types"] or not isinstance(request.get("checks"), list) or not request["checks"]):
+            raise ValueError("requirements须明确file或relation之一、types及checks")
+        allowed = STRUCTURE if "file" in request else CHECKS
+        if not set(request["checks"]) <= allowed:
+            raise ValueError("requirements含未知核对项目")
     return c
 
 def in_region(box, region, width, height):
@@ -98,9 +110,12 @@ def pdf_lines(page):
             spans = line["spans"]
             text = "".join(s["text"] for s in spans)
             if text.strip():
-                result.append({"text": text, "bbox": list(line["bbox"]),
-                               "size": max(s["size"] for s in spans),
-                               "font": ";".join(sorted({s["font"] for s in spans}))})
+                visible = [s for s in spans if s["text"].strip()]
+                box = [min(s["bbox"][0] for s in visible), min(s["bbox"][1] for s in visible),
+                       max(s["bbox"][2] for s in visible), max(s["bbox"][3] for s in visible)]
+                result.append({"text": text, "bbox": box, "source_bbox": list(line["bbox"]),
+                               "size": max(s["size"] for s in visible),
+                               "font": ";".join(sorted({s["font"] for s in visible}))})
     return result
 
 
@@ -113,18 +128,25 @@ def ordered(lines, f, width):
 
 def extract_page(page, f):
     lines = ordered(pdf_lines(page), f, page.rect.width)
+    split = f.get("column_split", .5) if f.get("reading_order") == "column" else None
     printed = []
     if f.get("printed_page_pattern"):
-        for line in lines:
-            if in_region(line["bbox"], f.get("printed_region", [0, .9, 1, 1]), page.rect.width, page.rect.height):
-                m = re.search(f["printed_page_pattern"], line["text"])
-                if m:
-                    printed.append(m.group("page"))
+        footers = [line for line in lines if in_region(line["bbox"], f.get("printed_region", [0, .9, 1, 1]), page.rect.width, page.rect.height)]
+        for line in assemble_lines(footers, page.rect.width, {"max_horizontal_gap_em": .7}, split):
+            m = re.search(f["printed_page_pattern"], line["text"])
+            if m:
+                printed.append(m.group("page"))
     printed = sorted(set(printed))
     actual = printed[0] if len(printed) == 1 else UNKNOWN
-    records = []
-    for line in lines:
-        for rule in f.get("rules", []):
+    records, consumed = [], set()
+    for rule in f.get("rules", []):
+        region_lines = [line for line in lines if id(line) not in consumed
+                        and rule.get("min_size", 0) <= line["size"] <= rule.get("max_size", 1000)
+                        and (not rule.get("font_pattern") or re.search(rule["font_pattern"], line["font"])
+                             or re.fullmatch(r"\s*(?:第\s*)?\d+\s*(?:篇|课|节)?\s*", line["text"]))
+                        and in_region(line["bbox"], rule.get("region", [0, 0, 1, 1]), page.rect.width, page.rect.height)]
+        prepared = assemble_lines(region_lines, page.rect.width, rule, split)
+        for line in ordered(prepared, f, page.rect.width):
             if not (rule.get("min_size", 0) <= line["size"] <= rule.get("max_size", 1000)):
                 continue
             if not in_region(line["bbox"], rule.get("region", [0, 0, 1, 1]), page.rect.width, page.rect.height):
@@ -135,7 +157,8 @@ def extract_page(page, f):
                 continue
             if any(re.search(p, line["text"]) for p in rule.get("exclude", [])):
                 continue
-            raw, toc, body, doubts = line["text"], NA, NA, []
+            raw, toc, body = line["text"], NA, NA
+            doubts = [line["layout_doubt"]] if line.get("layout_doubt") else []
             if rule.get("toc_page_pattern"):
                 m = re.search(rule["toc_page_pattern"], raw)
                 if m:
@@ -164,8 +187,15 @@ def extract_page(page, f):
                     label = label_match.group("label")
             records.append({"heading_label": label, "number": number, "raw": raw, "type": rule["type"], "level": rule.get("level", 1),
                             "toc_page": toc, "body_page": body, "printed_page": actual,
-                            "bbox": line["bbox"], "source": "PDF文本", "doubt": ";".join(doubts)})
-            break
+                            "bbox": line["bbox"], "source": "PDF文本", "doubt": ";".join(doubts),
+                            "fragments": layout_parts(line), "unmerged_candidates": line.get("unmerged_candidates", [])})
+            fragment_boxes = {tuple(p["bbox"]) for p in layout_parts(line)}
+            consumed.update(id(original) for original in region_lines if tuple(original["bbox"]) in fragment_boxes)
+    # Rule priority is preserved, while reading order is independent of rule order.
+    if f.get("reading_order") == "column":
+        records.sort(key=lambda r: (r["bbox"][0] >= page.rect.width * f.get("column_split", .5), r["bbox"][1], r["bbox"][0]))
+    else:
+        records.sort(key=lambda r: (r["bbox"][1], r["bbox"][0]))
     text = "".join(x["text"] for x in lines)
     unreliable = not text.strip() or "\ufffd" in text or "\x00" in text
     return {"status": "needs-review" if unreliable else "extracted", "lines": lines,
@@ -481,6 +511,8 @@ def compare_rows(left, right, relation):
                 add("uncertain", a=r if side == "left" else None, b=r if side == "right" else None,
                     detail=r["doubt"] or "标题未知")
     return {"relation": relation["id"], "left_count": len(left), "right_count": len(right),
+            "unpaired_left": [a for i, a in enumerate(left) if i not in matched_l],
+            "unpaired_right": [b for j, b in enumerate(right) if j not in matched_r],
             "paired": len(pairs), "outside_scope": outside, "suspected": findings, "allowed": allowed}
 
 
@@ -572,7 +604,8 @@ def compare_books(c, books):
         rows[f["id"]] = refresh_records(books[f["id"]])
     results = [compare_rows(rows[r["left"]], rows[r["right"]], r) for r in c.get("relations", [])]
     audits = {f["id"]: audit_structure(rows[f["id"]], f.get("structure_checks")) for f in c["files"]}
-    return dict(coverage=coverage, relations=results, within_file=audits,
+    checklist = completion_checklist(c, rows, results, audits)
+    return dict(coverage=coverage, relations=results, within_file=audits, checklist=checklist,
                 note="仅为疑似差异。回查原PDF后在聊天中报告确认项与待核验项；定位仅用文件名和页码。")
 
 def compare(c):

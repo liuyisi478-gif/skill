@@ -25,7 +25,8 @@
             "^目录$"
           ],
           "toc_page_pattern": "^(?P<title>.*?)\\s*[.·…\\s]+(?P<page>\\d+)\\s*$",
-          "number_pattern": "第\\s*(?P<number>\\d+)\\s*篇"
+          "number_pattern": "第\\s*(?P<number>\\d+)\\s*篇",
+          "merge_fragments": true
         }
       ]
     },
@@ -52,7 +53,9 @@
             0.9,
             0.3
           ],
-          "number_pattern": "第\\s*(?P<number>\\d+)\\s*篇"
+          "number_pattern": "第\\s*(?P<number>\\d+)\\s*篇",
+          "merge_fragments": true,
+          "merge_wrapped": true
         }
       ]
     }
@@ -77,6 +80,25 @@
       "right_page": "printed_page",
       "min_similarity": 0.62,
       "ambiguity_margin": 0.04
+    }
+  ],
+  "requirements": [
+    {
+      "relation": "目录-正文",
+      "types": [
+        "课时"
+      ],
+      "checks": [
+        "text",
+        "number",
+        "page",
+        "missing",
+        "extra",
+        "duplicate",
+        "order",
+        "parent",
+        "type"
+      ]
     }
   ]
 }

@@ -17,6 +17,26 @@ python "<skill目录>\scripts\toc_check.py" compare "rules.json"
 
 每 PDF 一份 `<id>.json`：包含来源/本文件规则哈希、总页数、应处理页码、排除原因及 pages。每页有 status、size、printed_page、records、reviewed 和 evidence；记录含 raw、normalized、type、heading_label、number、parent、level、toc_page、printed_page、body_page、bbox、source、doubt。raw 是内容名称原文，heading_label 是其实际栏目标签，type 是记录种类，三者不混用。normalized 只供匹配，源文件不改写。
 
+## 本次核对项目与完成检查
+
+AI 在配置或内存配置的顶层写 requirements，独立记录用户本次要求，不从已提取到什么倒推应检查什么。例如：
+
+```json
+[
+  {"relation":"目录-正文题名","types":["文章标题"],"checks":["text","number","order","page"]},
+  {"relation":"目录-正文栏目","types":["栏目内容"],"checks":["text","label"]},
+  {"relation":"正文-答案","types":["篇号"],"checks":["number","parent","order"]},
+  {"file":"body","types":["文章标题"],"checks":["topic_pattern"]},
+  {"file":"body","types":["栏目内容"],"checks":["label_distribution"]}
+]
+```
+
+relation 值对应 relations 中的 id；file 值对应 files 中的 id。示例只展示清单语法，须同步配置实际核对关系和类型。多个 types 会逐类检查，避免已提取文章标题却没提取栏目内容仍算通过。文件内结构检查要与 structure_checks 的类型设置一致。
+
+compare_books 返回 checklist。checked 表示已执行，可以存在 differences；not_checked 表示项目未启用或类型未纳入对应检查，not_extracted 表示目标类型未提取，unidentified 表示必需字段仍未知，partially_checked 表示存在尚未配对条目，needs_review 表示歧义/编排疑问待判断。没有 requirements 时 complete=false，不能证明需求覆盖。它不增加用户审批点，不写额外报告；AI 在最终聊天说明缺项并回查疑点，而不是把无差异当作全部通过。
+
+## 逐页复核记录
+
 页面检查后直接更新该文件的 pages[物理页码]：实际检查过才写 reviewed=true 和简短 evidence，不能按提取成功自动批量签认。普通文本页检查字体/坐标及同版式候选，疑难页看原图。图像存在不等于标题为图片；文本成功也不证明图片没有目标标题。没有标题写 records=[]。视觉补录扫描/失败页后，把 status 改为 reviewed；无法认清的文字保留“未知”和 doubt。
 
 每条记录例（不是实际内容）：
@@ -32,7 +52,9 @@ check 每次直接检查当前 JSON、来源/本文件规则和页面覆盖，�
 ## 规则与匹配
 
 - pattern、font_pattern、字号上下限、比例坐标 region 联合识别，先命中的规则生效；exclude 排除栏目，不将例题名作为唯一模式。
-- reading_order 支持 row/column，column_split 为分栏比例；复杂跨栏、跨行、分开的篇号/题名/页码按本文件原页补录。
+- reading_order 支持 row/column，column_split 为分栏比例，拼接不跨指定栏界。merge_fragments 默认开启，按同基线、字体/字号和近距离重组分开的编号与标题；max_horizontal_gap_em 默认1.5，确认版式后可调整。先按区域、字号、字体缩小候选，避免反复处理整页普通文字。
+- merge_wrapped 默认为关闭；确认跨行版式后开启，只有 number_pattern 提供篇号依据或 continuation_pattern 明确匹配续行时才自动重组。max_vertical_gap_em 默认0.8，max_wrap_indent_em 默认2.5，max_wrap_lines 默认3。下一个篇号不被吞掉，两个相近续行或无可靠依据时保留原块并标 layout_doubt，AI 再看原页。不要为减少疑问随意放宽距离。
+- 每条提取记录保留 fragments（原文字、字体、字号、位置和 source_bbox）；raw 是按版面重组的内容，不能改字，规范化另存。可见字形位置用于判断邻接，字号不同的空白占位不会改变标题字形位置。页脚数字也先按基线与相邻位置组合，再解析印刷页码；相距过远的两个数字仍标多候选，不猜页码。
 - toc_page_pattern 含命名组 title、page；printed_page_pattern 含 page，只读本文件页脚，多候选或缺失标未知。body_page_pattern 用 page 提取答案所指正文页，可选 title 组。不要用物理页直接推印刷页。
 - number_pattern 含 number；number 与 raw 分开保存。不同编号的“综合练习”不会仅因同名误报重复。专题/题名/知识点可分条，用 type、parent、number 定位其类型、专题和篇次。
 - label_pattern 可含命名组 label，在文本中识别实际栏目标签；分开的标签由本文件位置补录 heading_label，可加 heading_label_source、heading_label_bbox。文本无标签不等于页面无标签，转曲/图像/矢量标签需视觉补录，不能按多数或另一文件推断。无此栏目则标“不适用”，尚未看清则“未知”。目录图标须按目录自己的图例映射，保留图标位置和判断依据。
@@ -68,3 +90,5 @@ inspect 即时从原PDF取本页字体、字号、位置和文字；JSON 默认�
 JSON 也可能受保护或中断影响；异常如实报告。可使用 extract_document(f)、check_document(book,f)、compare_books(config,books) 全程在内存工作，不依赖落盘。仍须独立来源、逐页覆盖、未知项保留、疑似差异回原页，不以改格式规避保护软件。
 
 最终仅聊天列问题、建议和文件名/印刷页码/PDF物理页码，不附内部JSON，不要求用户点击文件。测试运行：`python -m unittest discover -s "<skill目录>\tests" -v`。扫描误识用模拟数据测试，不代表实际OCR准确率。
+
+tests/fixtures/real_cases.json 是从实际核对问题提炼的脱敏固定样例：保留拆块/跨行结构、专题显示差异、栏目标签分布、题名变更、知识点差异与页码偏差；不包含用户书稿PDF、图像、源路径或正文，故事题名与专题标识已替换。test_enhancements.py 在每次测试时回放这些案例，并检查原片段不丢失、邻栏不误拼及未核对项不被误记为完成。合成测试和脱敏案例回放不代表所有未知版式都已验证。
