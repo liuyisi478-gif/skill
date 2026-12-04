@@ -1,0 +1,4 @@
+interface:
+  display_name: "教辅体例核对"
+  short_description: "从成熟样稿建立图书体例基准，核对正式稿件并生成 Word 差异报告"
+  default_prompt: "用 $teaching-material-style-check 学习我指定的标准样稿，保存本书的体例基准。"
