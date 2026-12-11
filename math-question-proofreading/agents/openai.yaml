@@ -1,0 +1,4 @@
+interface:
+  display_name: "题目校对"
+  short_description: "独立验证数学教辅题目，核对原答案、原解析及题图，交付 Word 校对报告"
+  default_prompt: "请用 $math-question-proofreading 按标准模式校对所附数学题、答案、解析及题图，交付 Word 报告。"

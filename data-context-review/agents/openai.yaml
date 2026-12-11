@@ -1,0 +1,4 @@
+interface:
+  display_name: "数据与情境审校"
+  short_description: "核查数学教辅的现实事实、统计数据、生活合理性与情境可行性，并生成 Word 报告"
+  default_prompt: "请使用 $data-context-review 核查所附数学教辅中的事实、数据及生活情境，交付 Word 审校报告。"
