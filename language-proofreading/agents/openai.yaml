@@ -1,0 +1,4 @@
+interface:
+  display_name: "语言文字审校"
+  short_description: "审校数学教辅的字词、语法、语言歧义、标点和实质性表达缺陷，并生成 Word 报告"
+  default_prompt: "请用 $language-proofreading 审校所附数学教辅及答案解析中的语言文字，交付 Word 报告。"
