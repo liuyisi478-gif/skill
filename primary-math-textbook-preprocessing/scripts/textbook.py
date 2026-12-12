@@ -12,6 +12,11 @@ from tempfile import NamedTemporaryFile
 
 BLOCK = re.compile(r"^@@ ([a-z][a-z0-9-]*)[ \t]*$", re.M)
 SLOT = re.compile(r"^\{\{p([1-9]\d*)\.([a-z][a-z0-9-]*)\}\}[ \t]*$", re.M)
+ANCHOR = re.compile(r'^<a id="([a-z][a-z0-9-]*)"></a>[ \t]*$', re.M)
+INDEX = "## 单元知识点索引（AI整理）"
+INDEX_COLUMNS = ("教材原标题", "例题或活动", "知识点或任务（AI标注）",
+                 "教材依据（印刷页码）", "教材呈现")
+ANALYSIS_LABELS = ("核心知识", "算理与数学关系", "解题或操作方法", "关联知识与数学思想")
 VERSION = 1
 
 
@@ -72,6 +77,7 @@ def init(args):
     else:
         reader = pdf_reader(source)
         state = {"schema": VERSION, "source": str(source), "sha256": fingerprint,
+                 "inventory_required": True,
                  "count": len(reader.pages), "pages": {}, "outputs": {}}
         save_json(state_path, state)
     print(f"PDF 共 {state['count']} 页 | {state['source']}")
@@ -146,6 +152,14 @@ def checkpoint(args):
         raise ValueError("请先运行 prepare 渲染本页")
     stage_path = args.job / f"p{number:04}" / "transcription.md"
     fragments = blocks(stage_path)
+    if args.reviewed and (state.get("inventory_required") or "inventory_sha256" in entry):
+        inventory = stage_path.with_name("inventory.md")
+        if not inventory.is_file() or entry.get("inventory_sha256") != digest(inventory):
+            raise ValueError(f"p{number} 原页清单未登记或已变更，请复核并运行 inventory")
+        expected = blocks(inventory).keys()
+        if fragments.keys() != expected:
+            raise ValueError(f"p{number} 与原页清单不符：漏项 {sorted(expected - fragments.keys())}；"
+                             f"未登记 {sorted(fragments.keys() - expected)}")
     entry["printed"] = args.printed
     entry["issues"] = args.issue
     entry["blocks"] = list(fragments)
@@ -155,10 +169,42 @@ def checkpoint(args):
     print(f"p{number} | {'已核验' if args.reviewed else '待核验'} | {len(fragments)} 区块")
 
 
+def inventory(args):
+    state = load_state(args.job)
+    source_path(state)
+    number = next(iter(page_range(str(args.page), state["count"])))
+    entry = state["pages"].get(str(number))
+    if entry is None:
+        raise ValueError("请先运行 prepare 渲染本页")
+    path = args.job / f"p{number:04}" / "inventory.md"
+    expected = inventory_entries(path)
+    fingerprint = digest(path)
+    if entry.get("inventory_sha256") != fingerprint:
+        entry["reviewed"] = False
+        entry["inventory_sha256"] = fingerprint
+        save_json(args.job / "state.json", state)
+    print(f"p{number} | 登记原页清单 | {len(expected)} 区块")
+
+
+def inventory_entries(path):
+    entries = {}
+    for identifier, fragment in blocks(path).items():
+        field, _, description = fragment.partition("\n")
+        match = re.fullmatch(r"索引锚点：([a-z][a-z0-9-]*|—)", field)
+        if not match or not description.strip():
+            raise ValueError(f"{path} 的 {identifier} 缺少索引锚点或原页内容清单")
+        entries[identifier] = match[1]
+    return entries
+
+
 def verified(job, number, entry):
     transcription = job / f"p{number:04}" / "transcription.md"
+    inventory = transcription.with_name("inventory.md")
+    inventory_ok = "inventory_sha256" not in entry or (
+        inventory.is_file() and entry["inventory_sha256"] == digest(inventory)
+    )
     return (
-        transcription.is_file() and entry.get("reviewed")
+        inventory_ok and transcription.is_file() and entry.get("reviewed")
         and entry.get("checkpoint_sha256") == digest(transcription)
     )
 
@@ -206,25 +252,115 @@ def validate_markdown(content):
         if level > 5 or level > previous + 1:
             raise ValueError(f"标题层级错误：{heading}")
         previous = level
-    for section in ("单元基本信息", "单元知识点索引（AI整理）",
+    for section in ("单元基本信息", INDEX.removeprefix("## "),
                     "单元教学内容与呈现范围（AI整理）", "识别异常与待复核内容"):
         if f"## {section}" not in headings:
             raise ValueError(f"缺少栏目：{section}")
     if [line for line in headings if line.startswith("## ")][-1] != "## 识别异常与待复核内容":
         raise ValueError("异常记录须是最后一个二级栏目")
+    if re.search(r"(?:PDF\s*物理页序|PDF\s*(?:第\s*|p\s*)\d+)", content, re.I):
+        raise ValueError("成品只写教材印刷页码")
+    return validate_index(content)
+
+
+def labeled_content(section, label):
+    pattern = re.compile(
+        rf"^(?:\*\*{label}(?:[：:])?\*\*[：:]?|#{{2,5}} {label})[ \t　]*",
+        re.M,
+    )
+    marker = pattern.search(section)
+    if not marker:
+        return ""
+    body = section[marker.end():].lstrip()
+    boundary = r"(?:#{1,6} |\*\*[^*\n]+\*\*)"
+    if re.match(boundary, body):
+        return ""
+    value = re.split(r"\n(?=" + boundary + ")", body, maxsplit=1)[0].strip()
+    if re.fullmatch(r"(?:略|同上|参见教材|见教材|从略|待补充|按教材处理)[。.]?", value):
+        return ""
+    return value
+
+
+def validate_index(content):
+    index = content.split(INDEX + "\n", 1)[1]
+    index = re.split(r"^## ", index, maxsplit=1, flags=re.M)[0]
+    table = [line for line in index.splitlines() if line.strip().startswith("|")]
+    if len(table) < 3:
+        raise ValueError("单元索引缺少五列表头和证据条目")
+
+    def cells(line):
+        return [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+
+    if tuple(cells(table[0])) != INDEX_COLUMNS or len(cells(table[1])) != len(INDEX_COLUMNS) or not all(
+        re.fullmatch(r":?-{3,}:?", cell) for cell in cells(table[1])
+    ):
+        raise ValueError("单元索引须使用约定的五列表头和分隔行")
+
+    parts = ANCHOR.split(content)
+    anchors = dict(zip(parts[1::2], parts[2::2], strict=True))
+    if len(anchors) != len(parts[1::2]):
+        raise ValueError("成品包含重复锚点")
+    indexed = set()
+    for row, line in enumerate(table[2:], 1):
+        fields = cells(line)
+        if len(fields) != len(INDEX_COLUMNS) or not all(fields):
+            raise ValueError(f"索引第 {row} 条必须有五个非空字段")
+        _, activity, _, link, mode = fields
+        match = re.fullmatch(r"\[([^\]]+)\]\(#([a-z][a-z0-9-]*)\)", link)
+        if not match or match[2] not in anchors or match[2] in indexed:
+            raise ValueError(f"索引第 {row} 条缺少有效、唯一的正文锚点：{activity}")
+        locator, anchor = match.groups()
+        indexed.add(anchor)
+        section = re.split(r"^## ", anchors[anchor], maxsplit=1, flags=re.M)[0]
+        source = labeled_content(section, "教材来源")
+        role = labeled_content(section, r"教材呈现[（(]AI标注[）)]")
+        pages = re.fullmatch(r"P\s*(\d+(?:[～—–-]\d+)?)", locator)
+        printed = re.sub(r"[—–-]", "～", pages[1]) if pages else None
+        source_normalized = re.sub(r"\s+", "", source)
+        source_normalized = re.sub(r"[—–-]", "～", source_normalized)
+        page_matches = (f"第{printed}页" in source_normalized or re.search(rf"P{printed}(?![\d～])", source_normalized)
+                        if printed else locator == "印刷页码未核实" and locator in source_normalized)
+        if not source or not page_matches or role.splitlines()[:1] != [mode]:
+            raise ValueError(f"{anchor} 的教材来源、印刷页码或教材呈现与索引不一致")
+        original = (labeled_content(section, r"教材原文[^#*\r\n]*")
+                    or labeled_content(section, r"图像数学信息[^#*\r\n]*"))
+        if not original:
+            raise ValueError(f"{anchor} 缺少教材原文或图像数学证据")
+        if mode.startswith("正式教学"):
+            if not re.search(r"^#{3,5} 知识与方法归纳（AI整理）[ \t]*$", section, re.M):
+                raise ValueError(f"{anchor} 缺少「知识与方法归纳（AI整理）」栏目")
+            for label in ANALYSIS_LABELS:
+                if not labeled_content(section, label):
+                    raise ValueError(f"{anchor} 缺少知识与方法归纳中的「{label}」")
+        if mode.startswith(("练习应用", "配套练习")) and not labeled_content(
+            section, r"考查内容(?:[（(]AI标注[）)])?"
+        ):
+            raise ValueError(f"{anchor} 缺少练习考查内容")
+    return indexed
+
+
+def validate(args):
+    validate_markdown(read(args.file))
+    print(f"结构检查通过 {args.file}")
 
 
 def assemble(args):
     state = load_state(args.job)
     source_path(state)
     available = {}
+    owners = {}
     issues = []
     transcripts = {}
     for n in page_range(args.pages, state["count"]):
         entry = state["pages"].get(str(n), {})
         if not verified(args.job, n, entry):
             raise ValueError(f"PDF p{n} 未核验或转录已变更")
+        if state.get("inventory_required") and "inventory_sha256" not in entry:
+            raise ValueError(f"PDF p{n} 缺少原页清单")
         transcripts[str(n)] = entry["checkpoint_sha256"]
+        if "inventory_sha256" in entry:
+            entries = inventory_entries(args.job / f"p{n:04}" / "inventory.md")
+            owners.update({(n, key): anchor for key, anchor in entries.items() if anchor != "—"})
         for identifier, content in blocks(args.job / f"p{n:04}" / "transcription.md").items():
             available[(n, identifier)] = content
         printed = entry['printed']
@@ -233,11 +369,20 @@ def assemble(args):
                       for item in entry["issues"])
     template = read(args.plan)
     used = set()
+    anchors = iter(ANCHOR.finditer(template))
+    next_anchor = next(anchors, None)
+    current_anchor = None
 
     def insert(match):
+        nonlocal next_anchor, current_anchor
         key = int(match[1]), match[2]
         if key not in available or key in used:
             raise ValueError(f"区块不存在或重复引用：{match[0]}")
+        while next_anchor and next_anchor.start() < match.start():
+            current_anchor = next_anchor[1]
+            next_anchor = next(anchors, None)
+        if key in owners and owners[key] != current_anchor:
+            raise ValueError(f"{match[0]} 应归入原页清单指定的索引锚点 #{owners[key]}")
         used.add(key)
         return available[key]
 
@@ -252,7 +397,10 @@ def assemble(args):
                      content, flags=re.M)
     if re.search(r"\{\{(?:p\d+\.|issues\}\})", content):
         raise ValueError("成品存在未替换的组稿标记")
-    validate_markdown(content)
+    indexed = validate_markdown(content)
+    missing = set(owners.values()) - indexed
+    if missing:
+        raise ValueError(f"成品索引遗漏原页清单条目：{sorted(missing)}")
     output = args.output.resolve()
     if not re.fullmatch(r"小学数学(?:_[^_]+){4,5}\.md", output.name):
         raise ValueError("请使用 小学数学_版本_年级册次_单元序号_单元名称.md")
@@ -277,13 +425,14 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--job", type=Path, required=True, help="独立缓存目录")
+    parser.add_argument("--job", type=Path, help="独立缓存目录，validate 命令可省略")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init").add_argument("pdf", type=Path)
     prep = commands.add_parser("prepare")
     prep.add_argument("pages")
     prep.add_argument("--dpi", type=int, choices=range(72, 801), metavar="72..800", default=170)
     prep.add_argument("--renderer", default="pdftoppm")
+    commands.add_parser("inventory").add_argument("page", type=int)
     save = commands.add_parser("checkpoint")
     save.add_argument("page", type=int)
     save.add_argument("--printed", required=True)
@@ -295,10 +444,13 @@ def main():
     build.add_argument("plan", type=Path)
     build.add_argument("output", type=Path)
     build.add_argument("--check-only", action="store_true")
+    commands.add_parser("validate").add_argument("file", type=Path)
     args = parser.parse_args()
+    if args.command != "validate" and args.job is None:
+        parser.error("此命令需要 --job")
     try:
-        {"init": init, "prepare": prepare, "checkpoint": checkpoint,
-         "status": status, "assemble": assemble}[args.command](args)
+        {"init": init, "prepare": prepare, "inventory": inventory, "checkpoint": checkpoint,
+         "status": status, "assemble": assemble, "validate": validate}[args.command](args)
     except (OSError, ImportError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{type(exc).__name__}: {exc}\n")
 

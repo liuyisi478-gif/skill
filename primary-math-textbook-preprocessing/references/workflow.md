@@ -15,7 +15,19 @@ Prepare 会渲染页面（默认 170 DPI），保存 `p0001/source-170.png`、`p
 
 为每页写入 `pNNNN/transcription.md`，UTF-8。每个区块以独立行 `@@ block-id` 开头，ID 用小写英文字母开头，后接字母、数字或连字符。同页 ID 唯一。区块中用真实 Markdown 转录教材文字并注明图像信息，与成品结构兼容。必要时单独划分同一题的正文、图、表或跨页续文。脚本只机械插入区块，不做 OCR 或 AI 识别。
 
+新建任务先看原页登记 `pNNNN/inventory.md`，再开始转录。清单从原页制作，按题记清题号、小问、对话、公式、图表和原留白。每道有独立题号的题、每项独立教学活动和末尾的复习与评价至少有一个专属区块，并分配独立索引锚点。同一道题的续文和图表用同一个索引锚点。单纯的标题或栏目说明使用 `索引锚点：—`。复核时逐项对照清单与原页。
+
+~~~markdown
+@@ practice-2
+索引锚点：u2-practice3-q2
+练习三第2题，三个小问，第二问有留空表。
+@@ practice-2-cont
+索引锚点：u2-practice3-q2
+练习三第2题跨页续文，留空表的最后两行和第三问。
+~~~
+
 ~~~sh
+python -B scripts/textbook.py --job work/book inventory 1
 python -B scripts/textbook.py --job work/book checkpoint 1 --printed 8
 python -B scripts/textbook.py --job work/book checkpoint 1 --printed 8 --reviewed --issue "例1右下图的第二个分数分母无法辨识"
 ~~~
@@ -30,3 +42,5 @@ python -B scripts/textbook.py --job work/book assemble 1-15 work/book/unit-1-pla
 ~~~
 
 assemble 检查核验状态、区块覆盖和唯一性、标题、命名和异常章节，拒绝覆盖既有成品。执行 `--check-only` 后可先核对计划，再发布单元。重新启动工作时读取 `status`、实际计划、源页问题和局部裁切。保留支持续接和核验所需的缓存，可清理确认无需保留的重复渲染。语义完整性由比对实际页面确认。
+
+每个单元经独立验收后才纳入整册交付。对已经存在的 Markdown 或截图来源，可直接运行 `python -B scripts/textbook.py validate path/to/unit.md`。该命令只检查文件结构。它能报出索引、锚点、来源行、印刷页码、教材呈现、原文证据、正式教学四项归纳和习题考查标注的缺项。是否漏录或误读，仍要按原页清单逐项复核。续接任务先查清单和状态，再从第一个待核验单元继续。
