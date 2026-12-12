@@ -1,0 +1,3 @@
+interface:
+  display_name: "小学数学教材知识库预处理"
+  short_description: "忠实转录小学数学教材PDF并生成可检索的单元Markdown知识库"
