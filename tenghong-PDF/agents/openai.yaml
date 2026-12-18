@@ -1,0 +1,4 @@
+interface:
+  display_name: "tenghong-PDF"
+  short_description: "将原始 PDF 与 Markdown 校对记录合成可定位、可逐条处理的联动版离线誊红网页"
+  default_prompt: "使用 $tenghong-pdf 将我上传的 PDF 和 Markdown 校对记录生成带定位批注的联动版 HTML。"
