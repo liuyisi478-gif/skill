@@ -1,0 +1,86 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>联动誊红</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#202940;font:14px/1.6 "Microsoft YaHei",sans-serif;background:#fff;height:100dvh;display:flex;flex-direction:column}button,input,select{font:inherit;color:inherit;border:1px solid #dce1eb;background:white;padding:6px 10px;border-radius:6px;min-width:0}button,select,summary{cursor:pointer}button:hover{background:#eef4ff;color:#2058cb}header,nav,footer,.row{display:flex;align-items:center;gap:8px}header{padding:11px 20px;border-bottom:1px solid #dce1eb}header b{font-size:16px}header i{background:#275fe1;color:white;border-radius:9px;padding:2px 9px;font-size:19px;font-weight:bold}small,#memo{color:#728099;font-size:12px}progress{width:100px;accent-color:#2564eb;margin-left:auto;height:9px}main{display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(385px,32vw,505px)}section,aside{display:flex;flex-direction:column;min-height:0;min-width:0}section{background:#e9ecf2}nav{padding:9px 15px;background:#fafbfd;flex-wrap:wrap;border-bottom:1px solid #dfe3eb}nav button{border:0;background:transparent;padding:4px 8px}#view,#list{overflow:auto;min-height:0;flex:1;position:relative;scrollbar-width:thin}#view{padding:16px 14px 90px}figure{margin:0 auto 17px;position:relative;background:white;box-shadow:0 2px 9px #24345426;width:100%;max-width:1050px}img{display:block;width:100%;height:auto}figure>span{position:absolute;top:0;left:0;padding:2px 9px;font-size:12px;color:white;background:#35425ec7;border-radius:0 0 6px 0}.mark{position:absolute;transform:translate(-50%,-50%);border:0;border-radius:2px;background:#ff4a562e;border-bottom:2px solid #e94751;height:1.95%;padding:0}.art{height:4%;border:1.5px dashed #e13e4a;background:#ff687214}.active{z-index:4;outline:2px solid #e03444;background:#ffcd3645}.tag{position:absolute;background:white;color:#c92939;border:1.5px solid #e23645;padding:3px 9px;box-shadow:0 3px 10px #52142217;font-weight:bold;z-index:6;font-size:14px;max-width:47%;transform:translateY(-50%)}svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}.clean .mark,.clean .tag,.clean svg{display:none}.adjust .mark,.adjust .tag{pointer-events:none}.adjust img{cursor:crosshair}
+aside{border-left:1px solid #dfe3eb}#tabs,#filters,.search{display:flex;gap:6px;padding:10px 14px 0}#tabs{border-bottom:1px solid #e3e7ef;justify-content:space-between}#tabs button{border:0;border-radius:0;padding:7px 3px 11px;color:#62708a}#tabs .on{border-bottom:3px solid #255ddd;color:#2159cf;font-weight:bold}#filters button{flex:1;padding:4px 1px;border:1px solid transparent;background:#f2f4f8;font-size:13px}#filters .on{background:#eaf1ff;color:#2356c3;border-color:#82a8f0}.search input{flex:1;background:#fafbfd}.search select{width:44%}.search{padding-bottom:10px}#list{padding:0 12px 30px}.card{padding:13px 14px;margin-bottom:9px;border:1px solid #e0e4ec;border-radius:9px;cursor:pointer;overflow-wrap:anywhere}.card:hover{border-color:#a2b8df}.chosen{border-color:#386fe8;box-shadow:inset 3px 0 #386fe8;background:#f7faff}.row{font-size:12px;color:#737e92}.row b{color:var(--c)}.row button{margin-left:auto;border:0;background:transparent;padding:1px 4px}.title{font-size:15px;margin:7px 0;font-weight:600}.title span{color:#d43846}.card p{margin:7px 0;font-size:14px}.note{background:#fff1d5;padding:8px}.why,summary{color:#65738a;font-size:13px}.links button{font-size:12px;margin:2px 4px 3px 0;padding:3px 7px}.sel,.primary,.primary:hover{background:#285fdf;color:white;border-color:#285fdf}footer{border-top:1px solid #dce1eb;padding:12px}footer .primary{flex:1}#jump{width:78px;text-align:center;padding:4px}#memo{margin-right:5px}#caption{margin-right:auto}#empty{text-align:center;padding:40px 0}button:disabled{opacity:.5}kbd{font:12px sans-serif;opacity:.8}
+@media(max-width:900px){main{grid-template-columns:1fr 355px}header{padding:7px}progress,#memo{display:none}header b{margin-right:auto}nav{gap:1px;padding:5px}footer{gap:4px;padding:6px}footer button{padding:7px}#view{padding:6px}}@media(max-width:680px){main{display:flex;flex-direction:column}section{height:46%}aside{flex:1}header b{font-size:13px}header{font-size:12px}#tabs,#filters,.search{padding-top:3px}#tabs button{padding:4px}#caption{font-size:12px}.tag{font-size:11px}}
+</style>
+<header><i>✓</i><b id="bookTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><progress id="meter"></progress><span id="count"></span><span id="memo">本机保存</span><button id="save">导出进度副本</button></header>
+<main><section><nav><b id="caption"></b><button id="hide">隐藏批注</button><button id="fix">校正位置</button><button id="full">全屏</button></nav><div id="view"></div>
+<nav><button id="back">‹</button>跳页<input id="jump" aria-label="输入印刷页或 PDF3，按回车"><button id="forward">›</button><small id="pdf"></small><span style="flex:1"></span><button id="minus">−</button><button id="fit">适合页宽</button><button id="plus">＋</button><button id="whole">整页</button></nav></section>
+<aside><div id="tabs"></div><div id="filters"></div><div class="search"><select id="chapter"><option>全部篇目</option></select><input id="query" type="search" placeholder="搜索原文、改法或 #编号"></div><div id="list"></div><footer><button id="prev">↑ 上条</button><button id="next">↓ 下条</button><button class="primary" id="done"></button></footer></aside></main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+const $=id=>document.getElementById(id),book=JSON.parse($('data').textContent),rows=book.rows,v=$('view'),key='redline-v4-'+book.uid+location.pathname,levels={必改:'#ce263b',应改:'#a46209',待核:'#7643b8',建议:'#2462b3'},pages=Object.keys(book.images).map(Number)
+let cur,ix=0,status='',kind='',pg=1,zoom=100,adjust=false,restore
+try{restore=JSON.parse(localStorage.getItem(key));if(restore)restore.rows.forEach(([s,pts],i)=>Object.assign(rows[i],{s,pts}))}catch{}
+function el(p,t,txt='',cls='',fn){let e=document.createElement(t);e.className=cls;e.textContent=txt;if(fn)e.onclick=fn;p.append(e);return e}
+function btn(p,txt,fn,cls=''){return el(p,'button',txt,cls,e=>{e.stopPropagation();fn();e.target.blur()})}
+document.title=$('bookTitle').textContent=book.title+' · 联动誊红'
+function num(p){return book.meta[p].label||'PDF'+p}
+function badge(p){return book.meta[p].label?'P'+num(p):'PDF '+p}
+function persist(){try{localStorage.setItem(key,JSON.stringify({n:cur?.n,ix,rows:rows.map(r=>[r.s,r.pts])}));$('memo').textContent='已存本机'}catch{$('memo').textContent='请导出保存'}}
+$('chapter').length=1;book.names.forEach((s,i)=>$('chapter').add(new Option((i+1)+' · '+s)))
+v.replaceChildren()
+for(let p of pages){let f=el(v,'figure');f.id='p'+p;let im=el(f,'img');let [w,h]=book.meta[p].size;im.width=w;im.height=h;im.style.aspectRatio='auto '+w+'/'+h;im.loading='lazy';im.src=book.images[p];el(f,'span',badge(p));im.onclick=e=>{if(!adjust||!cur)return;let b=im.getBoundingClientRect();cur.pts[ix]=[p,(e.clientX-b.left)*100/b.width,(e.clientY-b.top)*100/b.height,'手动定位','',6];render(cur,ix)}}
+function subset(){let q=$('query').value.trim();return rows.filter(r=>(!$('chapter').selectedIndex||r.chapters.includes($('chapter').selectedIndex-1))&&(!q||(q.startsWith('#')?r.n==q.slice(1):[r.h,r.short,r.note,...r.details.flat(),...r.pts.map(t=>t[4])].join(' ').includes(q))))}
+function visible(){return subset().filter(r=>(!status||status===(r.s||'未处理'))&&(!kind||kind===r.k))}
+function bar(){let a=subset();for(let [id,opts,val] of [['tabs',['','未处理','已誊红','误报'],status],['filters',['',...Object.keys(levels)],kind]]){
+let node=$(id);node.replaceChildren()
+for(let o of opts){let n=a.filter(r=>id==='tabs'?(!kind||r.k===kind)&&(!o||(r.s||'未处理')===o):(!status||(r.s||'未处理')===status)&&(!o||r.k===o)).length
+btn(node,(o||'全部')+' '+n,()=>{if(id==='tabs')status=o;else kind=o;render()},o===val?'on':'')}}
+let n=rows.filter(r=>r.s).length;$('meter').max=rows.length;$('meter').value=n;$('count').textContent='已处理 '+n+' / '+rows.length}
+function update(p){pg=p;$('caption').textContent=book.meta[p].title;if(document.activeElement!==$('jump'))$('jump').value=num(p);$('pdf').textContent='PDF '+p+' / '+pages.length}
+v.onscroll=()=>{let f=pages.find(p=>$('p'+p).offsetTop+$('p'+p).offsetHeight>v.scrollTop+v.clientHeight*.35);if(f)update(f)}
+function center(){if(cur&&cur.pts[ix][1]==null){let p=cur.pts[ix][0];v.scrollTop=$('p'+p).offsetTop;update(p);return}let m=v.querySelector('.active');if(m){let f=m.parentNode;v.scrollTop=f.offsetTop+m.offsetTop-v.clientHeight*.41;v.scrollLeft=f.offsetLeft+m.offsetLeft-v.clientWidth*.5;update(cur.pts[ix][0])}}
+function mark(r,i){let [p,x,y,src,word,w]=r.pts[i],f=$('p'+p),active=r===cur&&i===ix;if(x==null)return
+let m=btn(f,'',()=>render(r,i),'mark'+(word?'':' art')+(active?' active':''));m.title=r.n+' · '+r.short;m.style.cssText='left:'+x+'%;top:'+y+'%;width:'+w+'%'
+m.style.height=(r.pts[i][6]||4)+'%';if(!active)return
+x=Number(x);y=Number(y);let tx=x>58?Math.max(2,x-14):Math.min(96,x+14),ty=y>88?y-5:y+5
+let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('preserveAspectRatio','none');svg.innerHTML='<line x1="'+x+'" y1="'+y+'" x2="'+tx+'" y2="'+ty+'" stroke="#db3145" stroke-width=".19"/>';f.append(svg)
+let tag=btn(f,r.n+' · '+r.details[i][4],()=>render(r,i),'tag');tag.style.top=ty+'%';tag.style[x>58?'right':'left']=(x>58?100-tx:tx)+'%'
+}
+function render(target,t=0){
+let a=visible();cur=a.includes(target)?target:a[0];ix=cur===target?t:0;adjust=false;v.classList.remove('adjust');v.classList.remove('clean');$('hide').textContent='隐藏批注';$('fix').textContent='校正位置';bar()
+let l=$('list');l.replaceChildren();v.querySelectorAll('.mark,.tag,svg').forEach(e=>e.remove())
+for(let id of ['prev','next','done','fix'])$(id).disabled=!cur
+$('done').textContent=cur?.s?'恢复未处理':'已誊红 · 空格'
+if(!cur){persist();el(l,'p','当前筛选没有批注');btn(l,'清除筛选',reset);return}
+for(let r of a){
+let b=el(l,'div','','card'+(r===cur?' chosen':''));b.onclick=()=>render(r)
+let h=el(b,'div','','row');let color=el(h,'b',r.k);color.style.color=levels[r.k];el(h,'span','#'+r.n+'　'+badge(r.pts[r===cur?ix:0][0])+(r.pts.length>1?' · '+r.pts.length+' 处':'')+(r.s?'　'+r.s:''))
+btn(h,r.s==='误报'?'撤销误报':'误报',()=>setState(r,r.s==='误报'?'':'误报'))
+let pos=r===cur?ix:0,[where,word,change,why,brief]=r.details[pos]
+let title=el(b,'div','','title');el(title,'span',word.length>42?word.slice(0,42)+'…':word);title.append(' → '+brief)
+if(r===cur){
+if(r.pts.length>1){let links=el(b,'div','','links');r.pts.forEach(([p],i)=>btn(links,(i+1)+' · '+badge(p),()=>render(r,i),ix===i?'sel':''))}
+el(b,'small',where+' · '+r.pts[ix][3])
+if(r.pts[ix][1]==null)el(b,'p','仅定位到页，请核对原文后校正位置','note')
+if(word.length>42)el(b,'p',word)
+if(change!==brief)el(b,'p',change)
+let more=el(b,'details');more.onclick=e=>e.stopPropagation();el(more,'summary','审稿依据');el(more,'p',why)
+}else el(b,'small',r.h.slice(0,43))
+r.pts.forEach((_,i)=>mark(r,i))}
+l.scrollTop=l.querySelector('.chosen').offsetTop-4;center();persist()}
+function reset(){status=kind='';$('chapter').selectedIndex=0;$('query').value='';render()}
+function setState(r,s){r.s=s;let a=visible();let z=r===cur&&s?a.find(x=>x.n>r.n&&!x.s)||a.find(x=>!x.s)||a.find(x=>x.n>r.n):cur;render(z||a[0]);persist()}
+function step(d){let a=visible();if(a.length)render(a[(a.indexOf(cur)+d+a.length)%a.length])}
+$('done').onclick=()=>{if(cur)setState(cur,cur.s?'':'已誊红')}
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1)
+$('chapter').onchange=()=>{render();$('chapter').blur()};$('query').oninput=()=>render()
+function jump(p){if(!pages.includes(p))return;let r=visible().find(z=>z.pts.some(t=>t[0]===p));if(r)render(r,r.pts.findIndex(t=>t[0]===p));v.scrollTop=$('p'+p).offsetTop;update(p)}
+$('jump').onkeydown=e=>{if(e.key==='Enter'){let q=e.target.value.trim().toUpperCase(),hits=pages.filter(p=>String(num(p)).toUpperCase()===q),p=/^PDF\s*\d+$/.test(q)?pages.find(p=>p===+q.slice(3)):hits.length===1?hits[0]:!hits.length&&!pages.some(n=>book.meta[n].label)?pages.find(p=>p===+q):null;if(p){e.target.setCustomValidity('');e.target.blur();jump(p)}else{e.target.setCustomValidity('印刷页不存在或重复，请用 PDF 加页序，如 PDF2');e.target.reportValidity()}}}
+$('jump').oninput=e=>e.target.setCustomValidity('')
+$('back').onclick=()=>jump(pg-1);$('forward').onclick=()=>jump(pg+1)
+$('fix').onclick=()=>{adjust=!adjust;v.classList.toggle('adjust',adjust);$('fix').textContent=adjust?'点击原稿定位 · 取消':'校正位置'}
+$('hide').onclick=()=>$('hide').textContent=v.classList.toggle('clean')?'显示批注':'隐藏批注'
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+function size(z){zoom=z;for(let f of v.children){f.style.maxWidth='none';f.style.width=z===0?'min(100%, '+(v.clientHeight-32)*book.meta[f.id.slice(1)].size[0]/book.meta[f.id.slice(1)].size[1]+'px)':z+'%'}$('fit').textContent=z&&z!==100?z+'%':'适合页宽';center()}
+$('fit').onclick=()=>size(100);$('whole').onclick=()=>size(0);$('minus').onclick=()=>size(Math.max(50,(zoom||100)-15));$('plus').onclick=()=>size(Math.min(250,(zoom||100)+15))
+window.onresize=()=>size(zoom)
+document.onkeydown=e=>{if(e.target.matches('input,select')||e.ctrlKey||e.altKey||e.metaKey)return
+if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(!cur)return;if(e.key===' '){if(!e.repeat&&!cur.s)$('done').click()}else if(['ArrowUp','ArrowDown'].includes(e.key))step(e.key==='ArrowUp'?-1:1);else render(cur,(ix+(e.key==='ArrowLeft'?-1:1)+cur.pts.length)%cur.pts.length)}}
+$('save').onclick=()=>{let c=document.documentElement.cloneNode(true);for(let id of ['view','list','tabs','filters'])c.querySelector('#'+id).replaceChildren()
+c.querySelector('#data').textContent=JSON.stringify(book).replaceAll('<',String.fromCharCode(92)+'u003c')
+c.querySelector('#chapter').selectedIndex=0;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>',c.outerHTML],{type:'text/html;charset=utf-8'}));a.download=book.title+'誊红进度.html';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+size(100);render(rows.find(r=>r.n===restore?.n)||rows.find(r=>!r.s),restore?.ix||0)
+</script></html>
