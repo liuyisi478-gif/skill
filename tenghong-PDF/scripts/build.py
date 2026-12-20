@@ -20,6 +20,7 @@ def records(path):
             match_label=re.search(r'印刷(?:第|页)?\s*(\d+)',q)
             if match_label:label=match_label[1]
         if k=='确定':k='必改'
+        if k=='建议改':k='建议'
         if tuple(fields) in seen:
             print('重复行',num);continue
         seen.add(tuple(fields))
