@@ -1,0 +1,4 @@
+interface:
+  display_name: "tenghong-PDF V2 · 复核誊红"
+  short_description: "复核详细校对记录，直接展示改前改后，分开列出待核和不用改的意见"
+  default_prompt: "使用 $tenghong-pdf-v2 复核我的 PDF 和校对清单，生成可直接照改的三色誊红网页。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "tenghong-PDF V3 · 轻量精审"
+  short_description: "复核任意来源的 Markdown 清单，逐项查漏并给出改法或保留依据，生成三色誊红网页"
+  default_prompt: "使用 $tenghong-pdf-v3 分课复核 PDF 和 Markdown 校对清单，生成轻量精审誊红网页。"
