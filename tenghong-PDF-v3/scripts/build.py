@@ -1,4 +1,5 @@
 import hashlib
+from contextlib import ExitStack
 import argparse,base64,io,json,re,unicodedata
 from pathlib import Path
 from collections import Counter
@@ -104,7 +105,7 @@ def locate(page,rows):
         x.update(xy=areas[0][:2],width=areas[0][2],height=areas[0][3],extra=areas[1:],source=source)
 
 
-def build(pdf,md,out,preview=None,source_count=None,unplaced=0,lessons=None):
+def build(pdf,md,out,preview=None,source_count=None,unplaced=0,lessons=None,answers=None,pairs=None):
     if out.suffix.lower()!='.html':raise ValueError('输出需为 HTML')
     rows=sorted(records(md),key=lambda x:x['page'])
     if not rows:raise ValueError('没有问题行，请核查记录')
@@ -112,13 +113,30 @@ def build(pdf,md,out,preview=None,source_count=None,unplaced=0,lessons=None):
     def chapter_index(name):
         if name not in names:names.append(name)
         return names.index(name)
-    with pdfplumber.open(pdf) as doc:
+    with ExitStack() as stack:
+        all_pages=list(stack.enter_context(pdfplumber.open(pdf)).pages)
+        split=len(all_pages) if answers else 0
+        if answers:
+            all_pages.extend(stack.enter_context(pdfplumber.open(answers)).pages)
+            if not split or len(all_pages)==split:raise ValueError('正文和答案均需至少一页')
+        keys=set()
+        for pair in pairs or []:
+            if not isinstance(pair,dict):raise ValueError('对应项必须是对象')
+            key=pair.get('key')
+            if not isinstance(key,str) or not key.strip() or key in keys:raise ValueError('对应表缺少唯一 key')
+            keys.add(key)
+            for side,lo,hi in [('body',1,split),('answer',split+1,len(all_pages))]:
+                pt=pair.get(side)
+                if not (isinstance(pt,list) and len(pt)==3 and type(pt[0]) is int and lo<=pt[0]<=hi
+                        and all(type(n) in (int,float) and 0<=n<=100 for n in pt[1:])):
+                    raise ValueError(f'正文答案对应坐标无效 {side} {pt}')
         for n,x in enumerate(rows,1):
+            if x.get('pair') and x['pair'] not in keys:raise ValueError(f"未找到对应题目 {x['pair']}")
             p=x['page']
-            if not 1<=p<=len(doc.pages):raise ValueError(f"第{x['line']}行页序越界 {p}")
+            if not 1<=p<=len(all_pages):raise ValueError(f"第{x['line']}行页序越界 {p}")
             x.update(n=n,id=f'PDF 第 {p} 页')
-        for p in range(1,len(doc.pages)+1):
-            page=doc.pages[p-1]
+        for p in range(1,len(all_pages)+1):
+            page=all_pages[p-1]
             group=[x for x in rows if x['page']==p]
             if group:locate(page,group)
             labels={x['label'] for x in group if x['label']}
@@ -144,18 +162,20 @@ def build(pdf,md,out,preview=None,source_count=None,unplaced=0,lessons=None):
         row=issues[key]
         if row['k']!=x['k'] or row['verdict']!=x['verdict']:raise ValueError(f'关联组 {key} 等级冲突')
         if j not in row['chapters']:row['chapters'].append(j)
+        row.setdefault('pairKeys',[]).append(x.get('pair'))
+        row.setdefault('chaptersByPoint',[]).append(j)
         row['details'].append([x['q'],x['o'],x['m'],x['r'],x['short'],x['focus'],x['action'],x['reason'],x['origin'],x.get('evidence',''),x.get('inferred',False)])
         row['pts'].append([x['page'],*(x['xy'] or [None,None]),x['source'],x['o'] if x.get('width') else '',x.get('width',7),x.get('height',4),x.get('extra',[])])
     print('复核结果',dict(Counter(r['verdict'] for r in issues.values())))
     print(f'批注 {len(issues)} 条，关联位置 {len(rows)} 处')
     print('修改等级',dict(Counter(r['k'] for r in issues.values() if r['verdict']=='修改')))
     digest=hashlib.sha256()
-    for file in (pdf,md):
+    for file in [pdf,md]+([answers] if answers else []):
         with file.open('rb') as stream:
             for chunk in iter(lambda:stream.read(1048576),b''):digest.update(chunk)
     stats=dict(original=source_count if source_count is not None else len({k for x in rows for k in x['origin'].split(',')}),lessons=lessons or len(names),unplaced=unplaced,locations=len(rows),pageOnly=sum(x['xy'] is None for x in rows),cards=len(issues),decisions=dict(Counter(r['verdict'] for r in issues.values())),protected=sum(r['verdict']=='不用改' and r['k'] in ('必改','应改') for r in issues.values()))
     print('复核统计',stats)
-    data=json.dumps(dict(stats=stats,title=pdf.stem,uid=digest.hexdigest(),images=images,meta=meta,names=names,rows=list(issues.values())),ensure_ascii=False).replace('<','\\u003c')
+    data=json.dumps(dict(split=split,pairs=pairs or [],stats=stats,title=pdf.stem,uid=digest.hexdigest(),images=images,meta=meta,names=names,rows=list(issues.values())),ensure_ascii=False).replace('<','\\u003c')
     template=(Path(__file__).resolve().parents[1]/'assets/review.html').read_text('utf8')
     assert template.count('@@DATA@@')==1
     out.parent.mkdir(exist_ok=True,parents=True)

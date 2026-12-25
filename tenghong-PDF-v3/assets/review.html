@@ -44,9 +44,33 @@ footer{padding:8px 12px}
 #summaryBox>div{position:absolute;right:0;top:calc(100% + 8px);z-index:20;background:white;border:1px solid #ccd5e5;box-shadow:0 10px 32px #25365526;border-radius:10px;width:310px;padding:15px}
 #summaryBox p{margin:4px 0;display:flex;justify-content:space-between}#summaryBox small{display:block;border-top:1px solid #dde4ef;margin-top:8px;padding-top:8px}
 .card .proof{background:white;border-left:3px solid var(--ink);font-size:13px;padding:6px 9px}
+
+.refPin{position:absolute;transform:translate(-50%,0);color:#155ac9;font-size:17px;line-height:1;z-index:3;text-shadow:0 0 3px white;pointer-events:none}
+#sides{display:inline-flex;background:#e7edf5;padding:3px;border-radius:9px;gap:2px}
+#sides button{color:#42506b;border-radius:6px;font-weight:600;min-width:60px}
+#sides button[aria-pressed=true]{background:#2255ae;color:white}
+#returnCard{color:#164a9b;background:#edf4ff}
+#caption{font-size:13px;flex:1;min-width:68px}
+#jump{width:67px}
+.card .sourcePanel{font-size:14px;line-height:1.78;white-space:normal;overflow-wrap:anywhere;text-align:left;color:#25344c;user-select:text}
+.srcID{font-size:12px;color:#52627b;font-weight:600;margin-top:14px;border-top:1px solid #ccd7e6;padding-top:12px}
+.srcTitle{font-weight:700;font-size:15px;line-height:1.6;margin:4px 0 10px}
+.srcPart{font-weight:700;color:#204d91;font-size:13px;border-bottom:1px solid #d1dce8;padding:6px 0 3px;margin:8px 0}
+.itemLine+.itemLine{margin-top:6px}
+.srcField{margin:9px 0}
+.srcField strong{display:block;font-size:12px;color:#58677a;letter-spacing:.05em}
+.srcField.revised{padding:8px 11px;border-radius:6px;background:#eaf6f2;color:#124c40;border-left:3px solid #269079}
+.srcField.revised strong{color:#126853}
+.sourcePanel .fraction{display:inline-flex;flex-direction:column;vertical-align:middle;align-items:stretch;text-align:center;line-height:1.24;margin:3px .18em;font:normal 1em/1.24 Cambria,serif}
+.fraction>span{padding:0 .15em}
+.fraction>span:first-child{border-bottom:1px solid currentColor}
+.card details[open]{background:white;border:1px solid #dbe3ee;padding:10px;border-radius:9px}
+.card details summary{cursor:pointer;color:#204d91;font-weight:600}
+@media(max-width:1080px){#caption{display:none}#sides button{min-width:42px;padding:3px 6px}nav:first-child{gap:2px;padding:4px}nav:first-child>button{font-size:12px;padding:3px}}
+#sides[hidden],#returnCard[hidden]{display:none}
 </style>
 <header><i>✓</i><b id="bookTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><progress id="meter"></progress><span id="count"></span><span id="memo">本机保存</span><details id="summaryBox"><summary>复核统计</summary><div id="stats"></div></details><button id="save">导出进度副本</button></header>
-<main><section><nav><b id="caption"></b><button id="hide">隐藏批注</button><button id="fix">校正位置</button><button id="full">全屏</button></nav><div id="view"></div>
+<main><section><nav><div id="sides" role="group" aria-label="正文与答案对照"><button id="bodyTab" title="查看正文对应题">正文</button><button id="answerTab" title="查看同课参考答案">答案</button></div><button hidden id="returnCard">↩ 返回原位</button><b id="caption"></b><button id="hide">隐藏批注</button><button id="fix">校正位置</button><button id="full">全屏</button></nav><div id="view"></div>
 <nav><button id="back">‹</button>跳页<input id="jump" aria-label="输入印刷页或 PDF3，按回车"><button id="forward">›</button><small id="pdf"></small><span style="flex:1"></span><button id="minus">−</button><button id="fit">适合页宽</button><button id="plus">＋</button><button id="whole">整页</button></nav></section>
 <aside><div id="decisions"></div><div id="tabs"></div><div id="filters"></div><div class="search"><select id="chapter"><option>全部篇目</option></select><input id="query" type="search" placeholder="搜索原文、改法或 #编号"></div><div id="list"></div><div id="tools"><button id="skip">稍后 S</button><button id="ignore">忽略 X</button><button id="undo">撤销 Z</button><small>H 隐藏批注</small></div><footer><button id="prev">↑ 上条</button><button id="next">↓ 下条</button><button class="primary" id="done"></button></footer></aside></main>
 <script type="application/json" id="data">@@DATA@@</script>
@@ -64,8 +88,105 @@ for(let [title,value] of [['课时 / 分组',stats.lessons],['原清单记录',s
 }
 el(reportBox,'small','统计整份清单。拆分或合并后，卡片数可能与原记录数不同。待查编号见配套文件。')
 document.title=$('bookTitle').textContent=book.title+' · 轻量精审 V3'
+function rich(node,raw){
+ const items=raw.split(/(?=[①②③④⑤⑥⑦⑧⑨⑩])/)
+ if(items.length>1){for(const part of items)rich(el(node,'div','','itemLine'),part);return}
+ const s=raw.replace(/\*\*(.+?)\*\*/g,'$1').replace(/`([^`]+)`/g,'$1').replace(/\$\$?([^$]+?)\$\$?/g,'$1').replace(/\\times\s*/g,'×').replace(/\\div\s*/g,'÷').replace(/\\text\{([^{}]*)\}/g,'$1').replace(/\\([_%])/g,'$1')
+ const token=/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}|_\{([^{}]+)\}|\^\{([^{}]+)\}/g
+ let at=0
+ for(const m of s.matchAll(token)){
+  node.append(s.slice(at,m.index))
+  if(m[1]!=null){const f=el(node,'span','','fraction');el(f,'span',m[1]);el(f,'span',m[2])}
+  else el(node,m[3]?'sub':'sup',m[3]||m[4])
+  at=m.index+m[0].length
+ }
+ node.append(s.slice(at))
+}
+function readSource(more,why){
+ const panel=el(more,'div','','sourcePanel')
+ for(const line of why.split(/\r?\n/)){
+  const t=line.trim().replace(/^[-*]\s+/,'')
+  if(!t)continue
+  const head=t.match(/^(L\d+-\d+)\s*·\s*(\S+)\s+(.+)$/)
+  if(head){el(panel,'div',head[1]+'  ·  '+head[2],'srcID');rich(el(panel,'div','','srcTitle'),head[3]);continue}
+  const part=t.match(/^\*\*定位\s*(\d+)\*\*/)
+  if(part){el(panel,'div','位置 '+part[1],'srcPart');continue}
+  const pair=t.match(/^\*\*(位置|原文|改法|分析)\*\*\s*[：:]\s*(.*)$/)
+  const field=el(panel,'div','','srcField'+(pair?.[1]==='改法'?' revised':''))
+  if(pair)el(field,'strong',pair[1])
+  rich(el(field,'div'),pair?pair[2]:t)
+ }
+}
+let reference=null
+$('sides').hidden=!book.split
+function sideState(p){
+ const ans=p>book.split
+ $('bodyTab').setAttribute('aria-pressed',String(!ans))
+ $('answerTab').setAttribute('aria-pressed',String(ans))
+ const chapter=cur&&cur.pts[ix][0]===p?book.names[cur.chaptersByPoint[ix]]:book.meta[p].title
+ $('caption').textContent=reference?.title||chapter
+ $('returnCard').hidden=!reference
+}
+function clearReference(){
+ reference=null
+ $('refPin')?.remove()
+ $('returnCard').hidden=true
+}
+function comeBack(){
+ if(!reference)return
+ const a=reference
+ clearReference()
+ const f=$('p'+a.p)
+ v.scrollTop=f.offsetTop+a.y*f.offsetHeight
+ v.scrollLeft=f.offsetLeft+a.x*f.offsetWidth
+ update(a.p)
+}
+function destination(toAnswer,f){
+ const from=toAnswer?'body':'answer',to=toAnswer?'answer':'body'
+ const pt=cur?.pts[ix]
+ const selected=pt&&pt[0]===pg&&(pt[2]==null||Math.abs(f.offsetTop+f.offsetHeight*pt[2]/100-v.scrollTop-v.clientHeight*.41)<v.clientHeight*.52)
+ const chapter=selected?cur.chaptersByPoint[ix]:$('chapter').selectedIndex-1
+ const key=selected&&cur.pairKeys[ix]
+ const exact=key&&book.pairs.find(a=>a.key===key)
+ if(exact)return [exact[to],exact.title||'对应题目']
+ if(!selected){
+  const x=(v.scrollLeft+v.clientWidth*.5-f.offsetLeft)*100/f.offsetWidth
+  const y=(v.scrollTop+v.clientHeight*.35-f.offsetTop)*100/f.offsetHeight
+  const distance=a=>Math.hypot(a[from][1]-x,a[from][2]-y)
+  const nearby=book.pairs.filter(a=>a[from][0]===pg).sort((a,b)=>distance(a)-distance(b))[0]
+  if(nearby)return [nearby[to],'邻近题目 · '+(nearby.title||'请核对')]
+ }
+ if(chapter>=0){
+  const points=[]
+  for(const r of rows)r.pts.forEach((a,i)=>{
+   if(r.chaptersByPoint[i]===chapter&&(a[0]>book.split)===toAnswer)points.push(a)
+  })
+  if(points.length)return [points.sort((a,b)=>a[0]-b[0]||a[2]-b[2])[0],book.names[chapter]+' · 同课参考']
+ }
+ return [[toAnswer?book.split+1:1,0,0],(toAnswer?'答案':'正文')+'首页 · 未关联题目']
+}
+function switchSide(toAnswer){
+ if(reference&&toAnswer===(reference.p>book.split)){comeBack();return}
+ if(toAnswer===(pg>book.split))return
+ if(adjust)$('fix').click()
+ const f=$('p'+pg)
+ const [[p,x,y],title]=destination(toAnswer,f)
+ reference={p:pg,x:(v.scrollLeft-f.offsetLeft)/f.offsetWidth,y:(v.scrollTop-f.offsetTop)/f.offsetHeight,title}
+ const dest=$('p'+p)
+ if(x!=null&&y!=null&&x>0){
+  const pin=el(dest,'div','▶','refPin')
+  pin.id='refPin';pin.style.left=Math.max(1,x-2)+'%';pin.style.top=y+'%'
+ }
+ v.scrollTop=dest.offsetTop+dest.offsetHeight*y/100-30
+ v.scrollLeft=dest.offsetLeft+dest.offsetWidth*x/100-v.clientWidth*.25
+ update(p)
+}
+$('bodyTab').onclick=()=>switchSide(false)
+$('answerTab').onclick=()=>switchSide(true)
+$('returnCard').onclick=comeBack
+
 function num(p){return book.meta[p].label||'PDF'+p}
-function badge(p){return book.meta[p].label?'P'+num(p):'PDF '+p}
+function badge(p){if(book.split)return (p>book.split?'答案 ':'正文 ')+(book.meta[p].label?'P'+String(num(p)).replace(/^(正文|答案)\s*/,''):p>book.split?p-book.split:p);return book.meta[p].label?'P'+num(p):'PDF '+p}
 function persist(){try{localStorage.setItem(key,JSON.stringify({decision,n:cur?.n,ix,rows:rows.map(r=>[r.s,r.pts])}));$('memo').textContent='已存本机'}catch{$('memo').textContent='请导出保存'}}
 $('chapter').length=1;book.names.forEach((s,i)=>$('chapter').add(new Option((i+1)+' · '+s)))
 v.replaceChildren()
@@ -82,8 +203,8 @@ let node=$(id);node.replaceChildren()
 for(let o of opts){let n=a.filter(r=>id==='tabs'?(!kind||r.k===kind)&&(!o||(r.s||'未处理')===o):(!status||(r.s||'未处理')===status)&&(!o||r.k===o)).length
 btn(node,(o==='建议'?'建议改':o||'全部')+' '+n,()=>{if(id==='tabs')status=o;else kind=o;render()},(o===val?'on ':'')+(id==='filters'?o:''))}}
 let tasks=rows.filter(r=>r.verdict==='修改'),n=tasks.filter(r=>r.s&&r.s!=='稍后').length;$('meter').max=tasks.length||1;$('meter').value=n;$('count').textContent='修改已处理 '+n+' / '+tasks.length}
-function update(p){pg=p;$('caption').textContent=book.meta[p].title;if(document.activeElement!==$('jump'))$('jump').value=num(p);$('pdf').textContent='PDF '+p+' / '+pages.length}
-v.onscroll=()=>{let f=pages.find(p=>$('p'+p).offsetTop+$('p'+p).offsetHeight>v.scrollTop+v.clientHeight*.35);if(f)update(f)}
+function update(p){pg=p;sideState(p);if(document.activeElement!==$('jump'))$('jump').value=num(p);$('pdf').textContent='PDF '+p+' / '+pages.length}
+v.onscroll=()=>{let f=pages.find(p=>$('p'+p).offsetTop+$('p'+p).offsetHeight>v.scrollTop+(reference?24:v.clientHeight*.35));if(f)update(f)}
 function center(){if(cur&&cur.pts[ix][1]==null){let p=cur.pts[ix][0];v.scrollTop=$('p'+p).offsetTop;update(p);return}let m=v.querySelector('.active');if(m){let f=m.parentNode;v.scrollTop=f.offsetTop+m.offsetTop-v.clientHeight*.41;v.scrollLeft=f.offsetLeft+m.offsetLeft-v.clientWidth*.5;update(cur.pts[ix][0])}}
 function mark(r,i){let [p,x,y,src,word,w]=r.pts[i],f=$('p'+p),active=r===cur&&i===ix;if(x==null)return
 let m=btn(f,'',()=>render(r,i),'mark'+(word?'':' art')+(active?' active':''));m.className+=' '+r.k;m.title=r.verdict+' · '+r.n+' · '+r.details[i][4];m.style.cssText='left:'+x+'%;top:'+y+'%;width:'+w+'%'
@@ -98,9 +219,9 @@ let tag=btn(f,r.n+' · '+(r.verdict==='修改'?(r.details[i][6]==='替换'?'改�
 }
 function chapterPos(r){
  let c=$('chapter').selectedIndex-1
- return c<0?0:Math.max(0,r.pts.findIndex(pt=>book.meta[pt[0]].title===book.names[c]))
+ return c<0?0:Math.max(0,r.chaptersByPoint.indexOf(c))
 }
-function render(target,t){
+function render(target,t){clearReference();
 let a=visible();cur=a.includes(target)?target:a[0];ix=cur&&cur===target&&cur.pts[t]?t:cur?chapterPos(cur):0;adjust=false;v.classList.remove('adjust');v.classList.remove('clean');$('hide').textContent='隐藏批注';$('fix').textContent='校正位置';bar()
 let l=$('list');l.replaceChildren();v.querySelectorAll('.mark,.tag,svg').forEach(e=>e.remove())
 for(let id of ['prev','next','done','fix'])$(id).disabled=!cur
@@ -110,7 +231,7 @@ $('tools').style.display=decision==='修改'?'':'none'
 $('undo').disabled=!historyLog.length
 $('ignore').textContent=cur?.s==='忽略'?'恢复 X':'忽略 X'
 $('skip').textContent=cur?.s==='稍后'?'取消稍后 S':'稍后 S'
-$('done').disabled=!cur||decision!=='修改';$('done').style.display=decision==='修改'?'':'none';if(!cur){persist();el(l,'p','当前筛选没有批注');btn(l,'清除筛选',reset);return}
+$('done').disabled=!cur||decision!=='修改';$('done').style.display=decision==='修改'?'':'none';if(!cur){update(pg);persist();el(l,'p','当前筛选没有批注');btn(l,'清除筛选',reset);return}
 for(let r of a){
 let b=el(l,'div','','card'+(r===cur?' chosen':''));b.className+=' '+r.k;b.onclick=()=>render(r)
 let h=el(b,'div','','row');let color=el(h,'b',(r.details[r===cur?ix:chapterPos(r)][10]?'复核定级 · ':r.verdict==='不用改'&&['必改','应改'].includes(r.k)?'原':'')+(r.k==='建议'?'建议改':r.k));color.style.color=levels[r.k];el(h,'span','#'+r.n+'　'+badge(r.pts[r===cur?ix:chapterPos(r)][0])+(r.pts.length>1?' · '+r.pts.length+' 处':'')+(r.s?'　'+r.s:''))
@@ -125,9 +246,9 @@ el(b,'small',where+(r.pts[ix][3]==='原文唯一匹配'?'':' · '+r.pts[ix][3]))
 el(b,'p',reason,'reason')
 if(r.verdict==='不用改')el(b,'p',r.details[pos][9],'proof')
 if(r.pts.length>1&&decision==='修改')el(b,'small','← → 逐处核对，空格一次确认全组')
-let more=el(b,'details');more.onclick=e=>e.stopPropagation();el(more,'summary','查看原清单 · '+origin);el(more,'p',why)
+let more=el(b,'details');more.onclick=e=>e.stopPropagation();el(more,'summary','查看原清单 · '+origin);readSource(more,why)
 }
-r.pts.forEach(([page],i)=>{if(!$('chapter').selectedIndex||book.meta[page].title===book.names[$('chapter').selectedIndex-1]||r===cur&&i===ix)mark(r,i)})}
+r.pts.forEach(([page],i)=>{if(!$('chapter').selectedIndex||r.chaptersByPoint[i]===$('chapter').selectedIndex-1||r===cur&&i===ix)mark(r,i)})}
 l.scrollTop=l.querySelector('.chosen').offsetTop-4;center();persist()}
 function reset(){status=kind='';decision=queue.find(k=>rows.some(r=>r.verdict===k));$('chapter').selectedIndex=0;$('query').value='';render()}
 function setState(r,s){
@@ -146,14 +267,14 @@ function step(d){let a=visible();if(a.length)render(a[(a.indexOf(cur)+d+a.length
 $('done').onclick=()=>{if(cur&&decision==='修改')setState(cur,cur.s&&cur.s!=='稍后'?'':'已誊红')}
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1)
 $('chapter').onchange=()=>{render();$('chapter').blur()};$('query').oninput=()=>render()
-function jump(p){if(!pages.includes(p))return;let r=visible().find(z=>z.pts.some(t=>t[0]===p));if(r)render(r,r.pts.findIndex(t=>t[0]===p));v.scrollTop=$('p'+p).offsetTop;update(p)}
+function jump(p){if(!pages.includes(p))return;clearReference();let r=visible().find(z=>z.pts.some(t=>t[0]===p));if(r)render(r,r.pts.findIndex(t=>t[0]===p));v.scrollTop=$('p'+p).offsetTop;update(p)}
 $('jump').onkeydown=e=>{if(e.key==='Enter'){let q=e.target.value.trim().toUpperCase(),hits=pages.filter(p=>String(num(p)).toUpperCase()===q),p=/^PDF\s*\d+$/.test(q)?pages.find(p=>p===+q.slice(3)):hits.length===1?hits[0]:!hits.length&&!pages.some(n=>book.meta[n].label)?pages.find(p=>p===+q):null;if(p){e.target.setCustomValidity('');e.target.blur();jump(p)}else{e.target.setCustomValidity('印刷页不存在或重复，请用 PDF 加页序，如 PDF2');e.target.reportValidity()}}}
 $('jump').oninput=e=>e.target.setCustomValidity('')
 $('back').onclick=()=>jump(pg-1);$('forward').onclick=()=>jump(pg+1)
-$('fix').onclick=()=>{adjust=!adjust;v.classList.toggle('adjust',adjust);$('fix').textContent=adjust?'点击原稿定位 · 取消':'校正位置'}
+$('fix').onclick=()=>{if(reference)comeBack();adjust=!adjust;v.classList.toggle('adjust',adjust);$('fix').textContent=adjust?'点击原稿定位 · 取消':'校正位置'}
 $('hide').onclick=()=>$('hide').textContent=v.classList.toggle('clean')?'显示批注':'隐藏批注'
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-function size(z){zoom=z;for(let f of v.children){f.style.maxWidth='none';f.style.width=z===0?'min(100%, '+(v.clientHeight-32)*book.meta[f.id.slice(1)].size[0]/book.meta[f.id.slice(1)].size[1]+'px)':z+'%'}$('fit').textContent=z&&z!==100?z+'%':'适合页宽';center()}
+function size(z){const f0=$('p'+pg),y0=(v.scrollTop-f0.offsetTop)/f0.offsetHeight;zoom=z;for(let f of v.children){f.style.maxWidth='none';f.style.width=z===0?'min(100%, '+(v.clientHeight-32)*book.meta[f.id.slice(1)].size[0]/book.meta[f.id.slice(1)].size[1]+'px)':z+'%'}$('fit').textContent=z&&z!==100?z+'%':'适合页宽';if(reference)v.scrollTop=f0.offsetTop+y0*f0.offsetHeight;else center()}
 $('fit').onclick=()=>size(100);$('whole').onclick=()=>size(0);$('minus').onclick=()=>size(Math.max(50,(zoom||100)-15));$('plus').onclick=()=>size(Math.min(250,(zoom||100)+15))
 window.onresize=()=>size(zoom)
 document.onkeydown=e=>{if(e.target.matches('input,select')||e.ctrlKey||e.altKey||e.metaKey)return

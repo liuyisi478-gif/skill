@@ -127,16 +127,21 @@ def prepare(report,folder,index):
         print(name,d['chapter'],d.get('labels'),len(d['items']),dict(Counter(x['k'] for x in d['items'])))
     save(folder/'manifest.json',manifest)
 
-def pages(pdf,folder):
+def pages(pdf,folder,answers=None):
     folder.mkdir(parents=True,exist_ok=True)
-    with pdfplumber.open(pdf) as doc:
-        for i,p in enumerate(doc.pages,1):
-            text=''.join(c['text'] for c in p.chars if p.bbox[0] <= (c['x0']+c['x1'])/2 < p.bbox[2])
-            (folder/f'P{i}.txt').write_text(text,'utf8')
-            if not text.strip():
-                p.to_image(width=1050,antialias=True,force_mediabox=True).original.convert('RGB').save(folder/f'P{i}.jpg',quality=85)
-            print(i,text[:15],text[-9:])
-            p.close()
+    count=0
+    for source in [pdf]+([answers] if answers else []):
+        with pdfplumber.open(source) as doc:
+            print('正文' if source==pdf else '答案',count+1,'起，共',len(doc.pages),'页')
+            for i,p in enumerate(doc.pages,count+1):
+                text=''.join(c['text'] for c in p.chars if p.bbox[0] <= (c['x0']+c['x1'])/2 < p.bbox[2])
+                (folder/f'P{i}.txt').write_text(text,'utf8')
+                if not text.strip():
+                    p.to_image(width=1050,antialias=True,force_mediabox=True).original.convert('RGB').save(folder/f'P{i}.jpg',quality=85)
+                print(i,text[:15],text[-9:])
+                p.close()
+            count+=len(doc.pages)
+    (folder/'answers.sha').write_text(digest(answers) if answers else '', 'utf8')
     (folder/'pdf.sha').write_text(digest(pdf),'utf8')
 
 def check(folder,name,manifest):
@@ -190,7 +195,7 @@ def check(folder,name,manifest):
     print(name,'来源',len(items),'位置',len(rows),'待查',len(pending))
     return rows,pending
 
-def combine(folder,pdf=None,out=None,preview=None,report_path=None):
+def combine(folder,pdf=None,out=None,preview=None,report_path=None,answers=None):
     manifest=load(folder/'manifest.json')
     rows=[];pending=[];topics=defaultdict(list);seen={};labels={}
     if (folder/'exclude.json').exists():
@@ -228,10 +233,14 @@ def combine(folder,pdf=None,out=None,preview=None,report_path=None):
     if pdf:
         require(digest(report_path)==manifest['report'],'原报告变更，需重新建索引')
         require(read(folder/'pdf.sha')==digest(pdf),'PDF 与提取页不一致')
+        expected=read(folder/'answers.sha') if (folder/'answers.sha').exists() else ''
+        require(expected==(digest(answers) if answers else ''),'答案 PDF 与 pages 阶段不一致')
+        pairs=load(folder/'pairs.json') if (folder/'pairs.json').exists() else []
+        require(isinstance(pairs,list) and (answers or not pairs),'双稿对应表需与 --answers 一起使用')
         require(out.resolve()!=pdf.resolve() and out.suffix.lower()=='.html','输出须为独立 HTML')
         report=out.with_name(out.stem+'·待查.md')
         if pending:report.write_text('\n\n'.join('## '+x['id']+' '+x['chapter']+'\n\n'+x['unplaced']+'\n\n'+x['r'] for x in pending),'utf8')
-        if rows:build.build(pdf,path,out,preview,len(coverage),len({k for t in pending for k in t["id"].split(",")}),len(manifest["lessons"]))
+        if rows:build.build(pdf,path,out,preview,len(coverage),len({k for t in pending for k in t["id"].split(",")}),len(manifest["lessons"]),answers,pairs)
         else:print('没有可定位条目，不生成 HTML')
     print('总位置',len(rows),'待查',len(pending),'跨课主题',len(topics))
 
@@ -243,12 +252,14 @@ if __name__=='__main__':
         p.add_argument('folder',type=Path)
         if cmd=='prepare':
             p.add_argument('report',type=Path);p.add_argument('--index',type=Path)
-        if cmd in ['pages','finish']:p.add_argument('pdf',type=Path)
+        if cmd in ['pages','finish']:
+            p.add_argument('pdf',type=Path)
+            p.add_argument('--answers',type=Path)
         if cmd=='check':p.add_argument('name')
         if cmd=='finish':p.add_argument('report',type=Path);p.add_argument('out',type=Path);p.add_argument('--preview',type=Path)
     a=cli.parse_args()
     if a.cmd=='prepare':prepare(a.report,a.folder,a.index)
-    if a.cmd=='pages':pages(a.pdf,a.folder)
+    if a.cmd=='pages':pages(a.pdf,a.folder,a.answers)
     if a.cmd=='check':check(a.folder,a.name,load(a.folder/'manifest.json'))
     if a.cmd=='audit':combine(a.folder)
-    if a.cmd=='finish':combine(a.folder,a.pdf,a.out,a.preview,a.report)
+    if a.cmd=='finish':combine(a.folder,a.pdf,a.out,a.preview,a.report,a.answers)
