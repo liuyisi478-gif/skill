@@ -1,0 +1,4 @@
+interface:
+  display_name: "小学数学配图专项审校"
+  short_description: "逐页逐图核查小学数学稿件的图文关系、数学条件和关联答案，生成改稿清单"
+  default_prompt: "请用 $math-illustration-proofreading 逐页核查这份小学数学稿件的全部配图及关联答案，只交付一份 Markdown 校对问题清单。"
