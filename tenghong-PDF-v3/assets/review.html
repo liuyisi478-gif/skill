@@ -68,6 +68,18 @@ footer{padding:8px 12px}
 .card details summary{cursor:pointer;color:#204d91;font-weight:600}
 @media(max-width:1080px){#caption{display:none}#sides button{min-width:42px;padding:3px 6px}nav:first-child{gap:2px;padding:4px}nav:first-child>button{font-size:12px;padding:3px}}
 #sides[hidden],#returnCard[hidden]{display:none}
+.mark .stackCount{position:absolute;right:calc(100% + 3px);top:50%;transform:translateY(-50%);background:#164da8;color:white;display:grid;place-items:center;border-radius:11px;min-width:20px;height:20px;padding:0 4px;font:700 12px/1 Arial,sans-serif;box-shadow:0 0 0 1.5px white;z-index:2}
+.mark .stackCount.onRight{right:auto;left:calc(100% + 3px)}
+.mark .stackCount.cleared{background:#357363}
+.mark:has(.stackCount){mix-blend-mode:normal}
+.mark.active{z-index:4}
+.sameSpot{border-radius:8px;border:1px solid #c0d2ee;background:white;padding:8px;margin:9px 0;cursor:default}
+.sameSpot strong{font-size:13px;color:#234572}
+.sameSpot .spotOption{display:grid;grid-template-columns:auto 1fr auto;gap:7px;text-align:left;width:100%;align-items:baseline;font-size:13px;line-height:1.55;padding:7px 6px;margin-top:5px;color:#243550;background:#f7f9fc;border:1px solid transparent;white-space:normal;overflow-wrap:anywhere}
+.sameSpot .spotOption b{color:#1752ac}
+.sameSpot .spotOption small{color:#536681;margin:0;font-size:12px}
+.sameSpot .spotOption:hover,.sameSpot .spotOption[aria-pressed=true]{border-color:#4976bf;background:#eaf2ff}
+
 </style>
 <header><i>✓</i><b id="bookTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><progress id="meter"></progress><span id="count"></span><span id="memo">本机保存</span><details id="summaryBox"><summary>复核统计</summary><div id="stats"></div></details><button id="save">导出进度副本</button></header>
 <main><section><nav><div id="sides" role="group" aria-label="正文与答案对照"><button id="bodyTab" title="查看正文对应题">正文</button><button id="answerTab" title="查看同课参考答案">答案</button></div><button hidden id="returnCard">↩ 返回原位</button><b id="caption"></b><button id="hide">隐藏批注</button><button id="fix">校正位置</button><button id="full">全屏</button></nav><div id="view"></div>
@@ -206,22 +218,94 @@ let tasks=rows.filter(r=>r.verdict==='修改'),n=tasks.filter(r=>r.s&&r.s!=='稍
 function update(p){pg=p;sideState(p);if(document.activeElement!==$('jump'))$('jump').value=num(p);$('pdf').textContent='PDF '+p+' / '+pages.length}
 v.onscroll=()=>{let f=pages.find(p=>$('p'+p).offsetTop+$('p'+p).offsetHeight>v.scrollTop+(reference?24:v.clientHeight*.35));if(f)update(f)}
 function center(){if(cur&&cur.pts[ix][1]==null){let p=cur.pts[ix][0];v.scrollTop=$('p'+p).offsetTop;update(p);return}let m=v.querySelector('.active');if(m){let f=m.parentNode;v.scrollTop=f.offsetTop+m.offsetTop-v.clientHeight*.41;v.scrollLeft=f.offsetLeft+m.offsetLeft-v.clientWidth*.5;update(cur.pts[ix][0])}}
-function mark(r,i){let [p,x,y,src,word,w]=r.pts[i],f=$('p'+p),active=r===cur&&i===ix;if(x==null)return
-let m=btn(f,'',()=>render(r,i),'mark'+(word?'':' art')+(active?' active':''));m.className+=' '+r.k;m.title=r.verdict+' · '+r.n+' · '+r.details[i][4];m.style.cssText='left:'+x+'%;top:'+y+'%;width:'+w+'%'
-m.style.height=(r.pts[i][6]||4)+'%';for(let [cx,cy,cw,ch] of r.pts[i][7]||[]){
-let part=btn(f,'',()=>render(r,i),m.className);part.title=m.title;part.style.cssText='left:'+cx+'%;top:'+cy+'%;width:'+cw+'%;height:'+ch+'%'
+let layers=[],siblings=[]
+function mark(r,i){
+ const [p,x,y,src,word,w,h,extra]=r.pts[i]
+ if(x==null)return
+ const item={p,r,i,art:!word}
+ for(const [cx,cy,cw,ch] of [[x,y,w,h||4],...(extra||[])]){
+  layers.push({p,l:cx-cw/2,t:cy-ch/2,b:cy+ch/2,r:cx+cw/2,items:[item]})
+ }
 }
-if(!active)return
-x=Number(x);y=Number(y);let tx=x>58?Math.max(2,x-14):Math.min(96,x+14),ty=y>88?y-5:y+5
-let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('preserveAspectRatio','none');svg.innerHTML='<line x1="'+x+'" y1="'+y+'" x2="'+tx+'" y2="'+ty+'" stroke="'+levels[r.k]+'" stroke-width=".19"/>';f.append(svg)
-if(r.details[i][4].length>18&&r.verdict==='修改'){svg.remove();return}
-let tag=btn(f,r.n+' · '+(r.verdict==='修改'?(r.details[i][6]==='替换'?'改为':'')+r.details[i][4]:r.verdict),()=>render(r,i),'tag');tag.className+=' '+r.k;tag.style.top=ty+'%';tag.style[x>58?'right':'left']=(x>58?100-tx:tx)+'%'
+function combineBoxes(){
+ const boxes=[]
+ for(const rect of layers){
+  for(let j=boxes.length-1;j>=0;j--){
+   const a=boxes[j]
+   if(a.p!==rect.p)continue
+   const dy=Math.min(a.b,rect.b)-Math.max(a.t,rect.t)
+   const dx=Math.min(a.r,rect.r)-Math.max(a.l,rect.l)
+   const same=a.items.some(v=>rect.items.includes(v))
+   const aligned=dy>=.3*Math.min(a.b-a.t,rect.b-rect.t)
+   if(!((dy>0&&dx>0)||(same&&aligned&&dx>=-1.1)))continue
+   rect.l=Math.min(a.l,rect.l);rect.r=Math.max(a.r,rect.r)
+   rect.t=Math.min(a.t,rect.t);rect.b=Math.max(a.b,rect.b)
+   rect.items=[...new Set([...a.items,...rect.items])]
+   boxes.splice(j,1);j=boxes.length
+  }
+  boxes.push(rect)
+ }
+ return boxes
+}
+function drawGroups(){
+ const boxes=combineBoxes(),near=new Map()
+ const selected=o=>o.r===cur&&o.i===ix
+ for(const a of boxes){
+  const f=$('p'+a.p),active=a.items.find(selected)
+  const choices=[...new Map(a.items.map(o=>[o.r.n,o])).values()].sort((a,b)=>a.r.n-b.r.n)
+  if(active){
+   choices[choices.findIndex(o=>o.r===cur)]=active
+   choices.forEach(o=>near.set(o.r.n,o))
+  }
+  const multi=choices.length>1
+  const primary=active||choices.find(o=>!o.r.s)||choices[0]
+  const x=(a.l+a.r)/2,y=(a.t+a.b)/2
+  function choose(){
+   const target=active&&multi?choices[(choices.indexOf(active)+1)%choices.length]:primary
+   render(target.r,target.i)
+  }
+  const m=btn(f,'',choose,'mark '+primary.r.k+(primary.art?' art':'')+(active?' active':''))
+  m.dataset.cards=choices.map(o=>o.r.n).join(',')
+  m.title=(multi?'同处 '+choices.length+' 条 · 点击切换，右侧可逐条选择\n':'')+choices.map(({r,i})=>'#'+r.n+' '+(r.s||r.verdict)+' · '+r.details[i][4]).join('\n')
+  m.setAttribute('aria-label',m.title)
+  m.style.cssText='left:'+x+'%;top:'+y+'%;width:'+(a.r-a.l)+'%;height:'+(a.b-a.t)+'%'
+  if(multi){
+   const count=el(m,'span',String(choices.length),'stackCount')
+   count.classList.toggle('cleared',choices.every(o=>o.r.s&&o.r.s!=='稍后'))
+   if(a.l<5)count.classList.add('onRight')
+  }
+  if(!active||multi||active.r.details[active.i][4].length>18&&active.r.verdict==='修改')continue
+  const {r,i}=active
+  const tx=x>58?Math.max(2,x-14):Math.min(96,x+14),ty=y>88?y-5:y+5
+  if(boxes.some(b=>b.p===a.p&&b.t<ty+2&&b.b>ty-2&&b.l<tx+37&&b.r>tx-37))continue
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('preserveAspectRatio','none')
+  svg.innerHTML='<line x1="'+x+'" y1="'+y+'" x2="'+tx+'" y2="'+ty+'" stroke="'+levels[r.k]+'" stroke-width=".19"/>'
+  f.append(svg)
+  const tag=btn(f,r.n+' · '+(r.verdict==='修改'?(r.details[i][6]==='替换'?'改为':'')+r.details[i][4]:r.verdict),choose,'tag '+r.k)
+  tag.style.top=ty+'%';tag.style[x>58?'right':'left']=(x>58?100-tx:tx)+'%'
+ }
+ siblings=[...near.values()].sort((a,b)=>a.r.n-b.r.n)
+ if(siblings.length<2)return
+ const card=$('list').querySelector('.chosen'),box=el(card,'div','','sameSpot')
+ card.querySelector('.title').after(box)
+ box.onclick=e=>e.stopPropagation()
+ let count=siblings.filter(({r})=>!r.s||r.s==='稍后').length
+ el(box,'strong','同处 '+siblings.length+' 条'+(decision==='修改'?' · '+(count?'还需处理 '+count+' 条':'已全部处理'):''))
+ for(const {r,i} of siblings){
+  const b=btn(box,'',()=>render(r,i),'spotOption')
+  b.dataset.n=r.n
+  b.setAttribute('aria-pressed',String(r===cur))
+  el(b,'b','#'+r.n)
+  el(b,'span',r.details[i][4])
+  el(b,'small',r.s||(decision==='修改'?'未处理':r.verdict))
+ }
 }
 function chapterPos(r){
  let c=$('chapter').selectedIndex-1
  return c<0?0:Math.max(0,r.chaptersByPoint.indexOf(c))
 }
-function render(target,t){clearReference();
+function render(target,t){layers=[];siblings=[];clearReference();
 let a=visible();cur=a.includes(target)?target:a[0];ix=cur&&cur===target&&cur.pts[t]?t:cur?chapterPos(cur):0;adjust=false;v.classList.remove('adjust');v.classList.remove('clean');$('hide').textContent='隐藏批注';$('fix').textContent='校正位置';bar()
 let l=$('list');l.replaceChildren();v.querySelectorAll('.mark,.tag,svg').forEach(e=>e.remove())
 for(let id of ['prev','next','done','fix'])$(id).disabled=!cur
@@ -249,14 +333,14 @@ if(r.pts.length>1&&decision==='修改')el(b,'small','← → 逐处核对，空�
 let more=el(b,'details');more.onclick=e=>e.stopPropagation();el(more,'summary','查看原清单 · '+origin);readSource(more,why)
 }
 r.pts.forEach(([page],i)=>{if(!$('chapter').selectedIndex||r.chaptersByPoint[i]===$('chapter').selectedIndex-1||r===cur&&i===ix)mark(r,i)})}
-l.scrollTop=l.querySelector('.chosen').offsetTop-4;center();persist()}
+drawGroups();l.scrollTop=l.querySelector('.chosen').offsetTop-4;center();persist()}
 function reset(){status=kind='';decision=queue.find(k=>rows.some(r=>r.verdict===k));$('chapter').selectedIndex=0;$('query').value='';render()}
 function setState(r,s){
  if(!r||decision!=='修改')return
  historyLog.push({r,old:r.s,ix,status,kind,query:$('query').value,chapter:$('chapter').selectedIndex})
  r.s=s
  let a=visible(),n=a.find(t=>t.n>r.n&&!t.s)||a.find(t=>!t.s)||a.find(t=>t.n>r.n)||a[0]
- render(!s&&a.includes(r)?r:n)
+ const next=s&&siblings.find(o=>o.r!==r&&!o.r.s&&a.includes(o.r));if(next)render(next.r,next.i);else render(!s&&a.includes(r)?r:n)
 }
 $('undo').onclick=()=>{let u=historyLog.pop();if(!u)return
  u.r.s=u.old;status=u.status;kind=u.kind;decision='修改'
